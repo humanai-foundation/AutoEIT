@@ -100,6 +100,9 @@ def main():
 
     for version in VERSIONS:
         window_path = data_path("raw", "audio_files", version, "segment_window_timestamps.json")
+        if not window_path.exists():
+            logging.warning(f"{version}: window file {window_path} not found, skipping")
+            continue
         windows = json.loads(window_path.read_text(encoding="utf-8"))
 
         raw_dir = data_path("raw", "audio_files", version)

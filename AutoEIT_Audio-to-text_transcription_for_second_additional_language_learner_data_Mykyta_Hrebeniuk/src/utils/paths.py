@@ -12,3 +12,9 @@ def get_data_root() -> Path:
 
 def data_path(*parts) -> Path:
     return get_data_root().joinpath(*parts)
+
+def log_path(filename: str) -> Path:
+    """data_path("logs", filename), creating logs/ first so a logging.FileHandler can open it."""
+    log_dir = data_path("logs")
+    log_dir.mkdir(parents=True, exist_ok=True)
+    return log_dir / filename

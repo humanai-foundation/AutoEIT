@@ -25,7 +25,7 @@ import librosa
 import torch
 from transformers import Wav2Vec2ForCTC, Wav2Vec2Processor
 
-from src.utils.paths import data_path
+from src.utils.paths import data_path, log_path
 
 MODEL_NAME = "jonatasgrosman/wav2vec2-large-xlsr-53-spanish"
 SAMPLE_RATE = 16_000
@@ -151,7 +151,7 @@ def main() -> None:
         level=logging.INFO,
         format="%(asctime)s %(levelname)s %(message)s",
         handlers=[
-            logging.FileHandler(data_path("logs", "transcribe_wav2vec2.log")),
+            logging.FileHandler(log_path("transcribe_wav2vec2.log")),
             logging.StreamHandler(),
         ],
     )

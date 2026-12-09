@@ -23,7 +23,7 @@ from pathlib import Path
 import librosa
 import torch
 
-from src.utils.paths import data_path
+from src.utils.paths import data_path, log_path
 
 MODEL_NAME = "nvidia/parakeet-tdt-0.6b-v3"
 SAMPLE_RATE = 16_000
@@ -113,7 +113,7 @@ def main() -> None:
         level=logging.INFO,
         format="%(asctime)s %(levelname)s %(message)s",
         handlers=[
-            logging.FileHandler(data_path("logs", "transcribe_parakeet.log")),
+            logging.FileHandler(log_path("transcribe_parakeet.log")),
             logging.StreamHandler(),
         ],
     )

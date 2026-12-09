@@ -1,7 +1,7 @@
 from pathlib import Path
 from src.preprocessing.segment import segment_all, segment_file
 from src.transcription.transcribe import load_model, run_single, run_all, run_for_recording
-from src.utils.paths import data_path
+from src.utils.paths import log_path
 import logging
 import argparse
 
@@ -9,7 +9,7 @@ logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s %(levelname)s %(message)s",
     handlers=[
-        logging.FileHandler(data_path("logs", "pipeline.log")),
+        logging.FileHandler(log_path("pipeline.log")),
         logging.StreamHandler()
     ]
 )
