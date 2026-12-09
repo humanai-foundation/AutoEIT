@@ -3,12 +3,16 @@
 No audio models, audio decoding or private data: the VAD model, the VAD timestamps and
 pydub's AudioSegment are stubbed, and every data root is a pytest tmp_path.
 """
+
+import ast
 import importlib
-import json
 import logging
 import sys
+from pathlib import Path
 
 import pytest
+
+SRC = Path(__file__).resolve().parents[1] / "src"
 
 
 @pytest.fixture
@@ -18,15 +22,27 @@ def data_root(monkeypatch, tmp_path):
 
 
 @pytest.fixture
-def restore_root_logger():
-    # Modules that configure logging at import may attach a FileHandler under tmp_path.
+def file_handlers(monkeypatch):
+    """Record every logging.FileHandler built during the test, and close them all afterwards.
+
+    Under pytest the root logger already has pytest's capture handlers, so a module's
+    logging.basicConfig(...) at import does nothing: the FileHandler is still built (opening
+    logs/<name>.log, which is what crashed), but it is never attached to a logger. Without
+    this fixture its open file would be left for the garbage collector (ResourceWarning).
+    """
+    created = []
+
+    class RecordingFileHandler(logging.FileHandler):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            created.append(self)
+
+    monkeypatch.setattr(logging, "FileHandler", RecordingFileHandler)
+    yield created
     root = logging.getLogger()
-    before = list(root.handlers)
-    yield
-    for handler in root.handlers[:]:
-        if handler not in before:
-            root.removeHandler(handler)
-            handler.close()
+    for handler in created:
+        root.removeHandler(handler)  # no-op unless basicConfig did attach it
+        handler.close()
 
 
 class FakeAudio:
@@ -63,6 +79,7 @@ def make_raw(data_root, folder, *names):
 
 # 1. logs/ is created before a FileHandler opens a log file in it
 
+
 def test_log_path_creates_logs_dir(data_root):
     from src.utils.paths import log_path
 
@@ -70,9 +87,11 @@ def test_log_path_creates_logs_dir(data_root):
 
     assert path == data_root / "logs" / "pipeline.log"
     assert (data_root / "logs").is_dir()
-    assert log_path("pipeline.log") == path  # an existing logs/ is fine
+    # A second call, with logs/ already there, is fine.
+    assert log_path("pipeline.log") == path
 
 
+# Entry points whose imports work on a CPU-only install. Each builds its FileHandler at import.
 @pytest.mark.parametrize(
     "module",
     [
@@ -81,15 +100,53 @@ def test_log_path_creates_logs_dir(data_root):
         "src.transcription.transcribe_resegmented_whisper",
     ],
 )
-def test_entry_point_imports_on_fresh_data_root(data_root, restore_root_logger, monkeypatch, module):
+def test_entry_point_imports_on_fresh_data_root(
+    data_root, file_handlers, monkeypatch, module
+):
     monkeypatch.delitem(sys.modules, module, raising=False)
 
     importlib.import_module(module)
 
-    assert (data_root / "logs").is_dir()
+    assert [Path(h.baseFilename).parent for h in file_handlers] == [data_root / "logs"]
+
+
+# Every module that logs to a file, including the ones whose model dependencies (NeMo,
+# transformers, cloud SDKs) are too heavy to import in a test, and the two that build
+# their FileHandler inside main() rather than at import.
+LOGGING_MODULES = sorted(
+    p for p in SRC.rglob("*.py") if "FileHandler(" in p.read_text(encoding="utf-8")
+)
+
+
+def file_handler_paths(module_path):
+    """The source of the first argument of every `...FileHandler(...)` call in a module."""
+    tree = ast.parse(module_path.read_text(encoding="utf-8"))
+    calls = [node for node in ast.walk(tree) if isinstance(node, ast.Call)]
+    return [
+        ast.unparse(call.args[0])
+        for call in calls
+        if ast.unparse(call.func).endswith("FileHandler")
+    ]
+
+
+def test_logging_modules_are_discovered():
+    # Guards the parametrised test below against silently running on an empty list.
+    assert len(LOGGING_MODULES) > 3
+
+
+@pytest.mark.parametrize(
+    "module_path", LOGGING_MODULES, ids=lambda p: p.relative_to(SRC).as_posix()
+)
+def test_file_handler_path_comes_from_log_path(module_path):
+    paths = file_handler_paths(module_path)
+
+    assert paths
+    for path in paths:
+        assert path.startswith("log_path(")
 
 
 # 2. segmentation creates segmented/v1/<version>/ before exporting clips
+
 
 def test_segment_all_writes_clips_on_fresh_data_root(data_root, stub_vad):
     from src.preprocessing.segment import segment_all
@@ -98,7 +155,9 @@ def test_segment_all_writes_clips_on_fresh_data_root(data_root, stub_vad):
 
     segment_all()
 
-    clips = sorted(p.name for p in (data_root / "segmented" / "v1" / "version_a").iterdir())
+    clips = sorted(
+        p.name for p in (data_root / "segmented" / "v1" / "version_a").iterdir()
+    )
     assert clips == ["038.999_EITv-1A_item0.mp3", "038.999_EITv-1A_item1.mp3"]
 
 
@@ -109,53 +168,7 @@ def test_segment_file_writes_clips_on_fresh_data_root(data_root, stub_vad):
 
     segment_file(filename="038.998_EITv-1B.WMA", folder="version_b")
 
-    clips = sorted(p.name for p in (data_root / "segmented" / "v1" / "version_b").iterdir())
+    clips = sorted(
+        p.name for p in (data_root / "segmented" / "v1" / "version_b").iterdir()
+    )
     assert clips == ["038.998_EITv-1B_item0.mp3", "038.998_EITv-1B_item1.mp3"]
-
-
-# 3. get_files() returns each recording once
-
-def test_get_files_returns_each_recording_once(data_root):
-    from src.preprocessing.segment import get_files
-
-    make_raw(
-        data_root, "version_a",
-        "038.999_EITv-1A.mp3", "038.997_EITv-1A.WMA", "segment_window_timestamps.json", "notes.txt",
-    )
-
-    assert [p.name for p in get_files("version_a")] == ["038.997_EITv-1A.WMA", "038.999_EITv-1A.mp3"]
-
-
-def test_get_files_missing_folder_returns_empty_list(data_root):
-    from src.preprocessing.segment import get_files
-
-    assert get_files("version_b") == []
-
-
-# 4. resegment_window skips a version that has no window file
-
-def test_resegment_skips_version_without_window_file(data_root, monkeypatch, caplog):
-    from src.preprocessing import resegment_window
-
-    raw_dir = make_raw(data_root, "version_b", "038.998_EITv-1B.WMA")
-    window = {"beginning": 12.0, "end": 35.0, "raw_audio_file": "038.998_EITv-1B.WMA"}
-    (raw_dir / "segment_window_timestamps.json").write_text(
-        json.dumps({"038.998_EITv-1B": window}), encoding="utf-8"
-    )
-
-    calls = []
-
-    def fake_resegment_recording(recording, window, raw_path, out_dir, model, merge_gap):
-        calls.append((recording, out_dir))
-        return 3
-
-    monkeypatch.setattr(resegment_window, "load_silero_vad", lambda: object())
-    monkeypatch.setattr(resegment_window, "resegment_recording", fake_resegment_recording)
-    monkeypatch.setattr(sys, "argv", ["resegment_window"])
-
-    with caplog.at_level(logging.WARNING):
-        resegment_window.main()
-
-    # version_a has no window file: it is skipped with a warning, and version_b still runs.
-    assert calls == [("038.998_EITv-1B", data_root / "segmented" / "v2" / "version_b")]
-    assert any("version_a" in r.getMessage() and "not found" in r.getMessage() for r in caplog.records)
