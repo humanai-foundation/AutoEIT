@@ -110,28 +110,59 @@ def test_entry_point_imports_on_fresh_data_root(
     assert [Path(h.baseFilename).parent for h in file_handlers] == [data_root / "logs"]
 
 
-# Every module that logs to a file, including the ones whose model dependencies (NeMo,
-# transformers, cloud SDKs) are too heavy to import in a test, and the two that build
-# their FileHandler inside main() rather than at import.
-LOGGING_MODULES = sorted(
-    p for p in SRC.rglob("*.py") if "FileHandler(" in p.read_text(encoding="utf-8")
-)
+# Every module that opens a log file, including the ones whose model dependencies (NeMo,
+# transformers, cloud SDKs) are too heavy to import in a test, and the two that build their
+# handler inside main() rather than at import.
+#
+# Discovery parses the source rather than grepping for "FileHandler(": a grep misses
+# `logging.FileHandler (x)` and an aliased `from logging import FileHandler as FH`, and
+# a module could then drop out of the parametrised list below without any test failing.
+EXPECTED_LOGGING_MODULES = 17
+
+
+def _file_handler_aliases(tree):
+    """Local names that refer to a *FileHandler class, including aliased imports."""
+    aliases = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and (node.module or "").startswith("logging"):
+            for a in node.names:
+                if a.name.endswith("FileHandler"):
+                    aliases.add(a.asname or a.name)
+    return aliases
 
 
 def file_handler_paths(module_path):
-    """The source of the first argument of every `...FileHandler(...)` call in a module."""
+    """The source of the log-file path argument of every *FileHandler(...) call in a module.
+
+    Returns one string per call. A call we cannot read the path argument of yields None, so
+    the test reports it rather than raising IndexError.
+    """
     tree = ast.parse(module_path.read_text(encoding="utf-8"))
-    calls = [node for node in ast.walk(tree) if isinstance(node, ast.Call)]
-    return [
-        ast.unparse(call.args[0])
-        for call in calls
-        if ast.unparse(call.func).endswith("FileHandler")
-    ]
+    aliases = _file_handler_aliases(tree)
+    paths = []
+    for call in ast.walk(tree):
+        if not isinstance(call, ast.Call):
+            continue
+        func = ast.unparse(call.func)
+        # `logging.FileHandler`, a bare or aliased import, and RotatingFileHandler & co.
+        if not (func.split(".")[-1].endswith("FileHandler") or func in aliases):
+            continue
+        if call.args:
+            paths.append(ast.unparse(call.args[0]))
+        else:
+            kw = next((k.value for k in call.keywords if k.arg == "filename"), None)
+            paths.append(ast.unparse(kw) if kw is not None else None)
+    return paths
+
+
+LOGGING_MODULES = sorted(p for p in SRC.rglob("*.py") if file_handler_paths(p))
 
 
 def test_logging_modules_are_discovered():
-    # Guards the parametrised test below against silently running on an empty list.
-    assert len(LOGGING_MODULES) > 3
+    # Pin the count: without this, coverage could silently fall from 17 modules to a handful
+    # and every remaining parametrisation would still pass.
+    found = [p.relative_to(SRC).as_posix() for p in LOGGING_MODULES]
+    assert len(found) >= EXPECTED_LOGGING_MODULES, found
 
 
 @pytest.mark.parametrize(
@@ -142,7 +173,8 @@ def test_file_handler_path_comes_from_log_path(module_path):
 
     assert paths
     for path in paths:
-        assert path.startswith("log_path(")
+        assert path is not None, "FileHandler called without a readable path argument"
+        assert path.startswith("log_path("), path
 
 
 # 2. segmentation creates segmented/v1/<version>/ before exporting clips
