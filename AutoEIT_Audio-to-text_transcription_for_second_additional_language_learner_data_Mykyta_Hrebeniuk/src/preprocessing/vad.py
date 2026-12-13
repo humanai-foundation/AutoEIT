@@ -22,6 +22,10 @@ def compute_merged_timestamps(audio_path: str, model, merge_gap: float = 2.5) ->
     speech_timestamps = get_speech_timestamps(wav, model, return_seconds=True, sampling_rate=16000)
     logging.info(f"Found {len(speech_timestamps)} speech segments")
 
+    if not speech_timestamps:
+        logging.info("Merged into 0 EIT items")
+        return []
+
     timestamps = []
     start = -1.
     end = -1.
@@ -50,6 +54,9 @@ def run_vad(filename: str, folder: str, model):
     logging.info(f"Reading audio: {filename}")
     audio_path = f'{audiofile_dir}/raw/audio_files/{folder}/{filename}'
     timestamps = compute_merged_timestamps(audio_path, model)
+    if not timestamps:
+        logging.warning(f"No speech detected in {filename} — skipping segment export")
+        return
     audio = AudioSegment.from_file(f'{audiofile_dir}/raw/audio_files/{folder}/{filename}')
     
     for i, [s, e] in enumerate(timestamps):
