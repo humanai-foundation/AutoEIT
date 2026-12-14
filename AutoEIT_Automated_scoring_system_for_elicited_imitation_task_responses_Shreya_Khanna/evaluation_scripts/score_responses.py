@@ -140,9 +140,10 @@ logger = logging.getLogger(__name__)
 # Constants
 # ---------------------------------------------------------------------------
 
-MODEL_PATH = Path(__file__).parent / "models" / "ordinal_svm_pipeline.pkl"
-DATA_DIR = Path(__file__).parent / "data"
-IDEA_UNITS_FILE = Path(__file__).parent.parent / "data" / "idea_units_Spanish_AutoEIT.xlsx"
+PROJECT_ROOT = Path(__file__).resolve().parent.parent  # holds data/ and models/
+MODEL_PATH = PROJECT_ROOT / "models" / "ordinal_svm_pipeline.pkl"
+DATA_DIR = PROJECT_ROOT / "data"
+IDEA_UNITS_FILE = DATA_DIR / "idea_units_Spanish_AutoEIT.xlsx"
 COMBINED_FILE = DATA_DIR / "combined.xlsx"
 
 FEATURE_COLUMNS = [

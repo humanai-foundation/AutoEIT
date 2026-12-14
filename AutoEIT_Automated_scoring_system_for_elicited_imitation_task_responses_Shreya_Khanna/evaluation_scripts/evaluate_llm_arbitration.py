@@ -26,7 +26,7 @@ from sklearn.metrics import accuracy_score, cohen_kappa_score, mean_absolute_err
 import score_responses as scoring
 
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parent.parent  # project root: holds data/ and models/
 INPUT = ROOT / "data" / "reliability_scored_test.xlsx"
 MODEL = ROOT / "models" / "ordinal_svm_pipeline.pkl"
 OUTPUT = ROOT / "models" / "llm_arbitration_evaluation.json"

@@ -26,7 +26,7 @@ from scipy.stats import pearsonr, spearmanr
 from sklearn.metrics import cohen_kappa_score, mean_absolute_error
 
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parent.parent  # project root: holds data/ and models/
 DEFAULT_INPUT = ROOT / "data" / "combined.xlsx"
 DEFAULT_OUTPUT = ROOT / "data" / "combined_metric_agreement.xlsx"
 
