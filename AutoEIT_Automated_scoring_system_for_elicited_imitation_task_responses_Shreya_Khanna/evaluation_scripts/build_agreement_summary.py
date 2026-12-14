@@ -32,7 +32,7 @@ from sklearn.svm import LinearSVC
 import score_responses as scoring
 
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parent.parent  # project root: holds data/ and models/
 INPUT = ROOT / "data" / "combined.xlsx"
 OUTPUT = ROOT / "data" / "ortega_agreement_summary.xlsx"
 

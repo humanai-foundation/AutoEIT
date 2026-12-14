@@ -28,7 +28,7 @@ from sklearn.metrics import cohen_kappa_score, mean_absolute_error
 import score_responses as scoring
 
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parent.parent  # project root: holds data/ and models/
 DEFAULT_INPUT = ROOT / "data" / "reliability_scored_test.xlsx"
 DEFAULT_MODEL = ROOT / "models" / "ordinal_svm_pipeline.pkl"
 DEFAULT_REPORT = ROOT / "models" / "acceptance_test_report.json"
