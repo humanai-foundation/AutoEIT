@@ -22,7 +22,7 @@ import json
 import logging
 
 from src.transcription.transcribe import load_model, transcribe_file
-from src.utils.paths import data_path
+from src.utils.paths import data_path, log_path
 
 VERSIONS = ["version_a", "version_b"]
 LANGUAGE = "es"
@@ -32,7 +32,7 @@ logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s %(levelname)s %(message)s",
     handlers=[
-        logging.FileHandler(data_path("logs", "transcribe_v2.log")),
+        logging.FileHandler(log_path("transcribe_v2.log")),
         logging.StreamHandler(),
     ],
 )

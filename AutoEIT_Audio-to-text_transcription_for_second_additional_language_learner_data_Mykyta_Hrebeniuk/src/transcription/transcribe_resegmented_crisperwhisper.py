@@ -18,7 +18,7 @@ import logging
 
 from src.transcription.resegmented_items import VERSIONS, iter_resegmented_items
 from src.transcription.transcribe_crisperwhisper import load_model, transcribe_file
-from src.utils.paths import data_path
+from src.utils.paths import data_path, log_path
 
 LANGUAGE = "es"
 
@@ -26,7 +26,7 @@ logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s %(levelname)s %(message)s",
     handlers=[
-        logging.FileHandler(data_path("logs", "transcribe_resegmented_crisperwhisper.log")),
+        logging.FileHandler(log_path("transcribe_resegmented_crisperwhisper.log")),
         logging.StreamHandler(),
     ],
 )
