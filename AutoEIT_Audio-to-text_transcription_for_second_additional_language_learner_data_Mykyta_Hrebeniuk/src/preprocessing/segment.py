@@ -3,10 +3,14 @@ from silero_vad import load_silero_vad
 from src.utils.paths import data_path
 import logging
 
+AUDIO_SUFFIXES = (".mp3", ".wma")
+
 def get_files(folder: str):
     dir = data_path("raw", "audio_files", folder)
 
-    files = list(dir.glob("*.mp3")) + list(dir.glob("*.MP3")) + list(dir.glob("*.wma")) + list(dir.glob("*.WMA"))
+    # Match the suffix case-insensitively in one pass: globbing *.mp3 and *.MP3 separately
+    # returns every file twice on Windows, where pathlib glob matching ignores case.
+    files = sorted(f for f in dir.glob("*") if f.suffix.lower() in AUDIO_SUFFIXES)
 
     return files
 
